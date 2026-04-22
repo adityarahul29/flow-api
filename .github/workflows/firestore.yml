@@ -1,0 +1,50 @@
+name: Firestore Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'read or write'
+        required: true
+        default: 'read'
+      collection:
+        description: 'Firestore collection'
+        required: true
+      doc_id:
+        description: 'Document ID (for write)'
+        required: false
+      fields:
+        description: 'JSON fields to update (for write)'
+        required: false
+
+jobs:
+  firestore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read Collection
+        if: ${{ github.event.inputs.action == 'read' }}
+        run: |
+          curl -s "https://firestore.googleapis.com/v1/projects/flow-2dfcf/databases/(default)/documents/${{ github.event.inputs.collection }}?key=AIzaSyDCbo5QmuGYoqfB3lWSbk4DRJiYqBQFU7k"
+
+      - name: Write Document
+        if: ${{ github.event.inputs.action == 'write' }}
+        run: |
+          FIELDS='${{ github.event.inputs.fields }}'
+          DOC_ID='${{ github.event.inputs.doc_id }}'
+          COLLECTION='${{ github.event.inputs.collection }}'
+          
+          python3 - <<EOF
+          import json, urllib.request
+
+          fields_raw = json.loads("""$FIELDS""")
+          fs_fields = {k: {"stringValue": v} for k, v in fields_raw.items()}
+          update_mask = "&".join([f"updateMask.fieldPaths={k}" for k in fields_raw])
+          
+          url = f"https://firestore.googleapis.com/v1/projects/flow-2dfcf/databases/(default)/documents/{COLLECTION}/{DOC_ID}?{update_mask}&key=AIzaSyDCbo5QmuGYoqfB3lWSbk4DRJiYqBQFU7k"
+          
+          data = json.dumps({"fields": fs_fields}).encode()
+          req = urllib.request.Request(url, data=data, method="PATCH")
+          req.add_header("Content-Type", "application/json")
+          res = urllib.request.urlopen(req)
+          print(res.read().decode())
+          EOF
